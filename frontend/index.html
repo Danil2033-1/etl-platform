@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ETL Automation Platform</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo">ETL</div>
+        <div>
+          <div class="brand-title">DataFlow DWH</div>
+          <div class="brand-sub">FastAPI + Kestra</div>
+        </div>
+      </div>
+
+      <nav class="nav">
+        <button class="nav-btn active" data-tab="dashboard">Дашборд</button>
+        <button class="nav-btn" data-tab="connections">Коннекторы</button>
+        <button class="nav-btn" data-tab="pipelines">Пайплайны и логи</button>
+        <button class="nav-btn" data-tab="viewer">Просмотр DWH</button>
+        <button class="nav-btn" data-tab="csv">Загрузка CSV</button>
+        <button class="nav-btn" data-tab="marts">Витрины (ELT)</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <a href="/docs" target="_blank" class="sidebar-link">Swagger API ↗</a>
+        <a href="http://localhost:8080" target="_blank" class="sidebar-link">Kestra UI ↗</a>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- 1. ДАШБОРД -->
+      <section id="tab-dashboard" class="tab-panel active">
+        <div class="page-header">
+          <div>
+            <h1>Обзор платформы</h1>
+            <p class="muted">Сводные показатели интеграции разнородных БД в PostgreSQL DWH</p>
+          </div>
+          <button class="btn btn-secondary" onclick="loadDashboard()">Обновить</button>
+        </div>
+
+        <div class="kpi-grid" id="kpi-grid"></div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Быстрые действия</h2>
+          </div>
+          <div class="actions-row">
+            <button class="btn btn-primary" onclick="switchTab('connections')">+ Добавить коннектор</button>
+            <button class="btn btn-primary" onclick="switchTab('pipelines')">+ Создать пайплайн</button>
+            <button class="btn btn-secondary" onclick="switchTab('viewer')">Открыть таблицы DWH</button>
+            <button class="btn btn-primary" onclick="switchTab('csv')">+ Загрузить CSV</button>
+            <button class="btn btn-secondary" onclick="switchTab('marts')">Витрины etl_mart</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Состояние пайплайнов</h2>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Источник</th>
+                  <th>Целевая таблица</th>
+                  <th>Метод</th>
+                  <th>Статус</th>
+                  <th>Действие</th>
+                </tr>
+              </thead>
+              <tbody id="dashboard-pipelines-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. КОННЕКТОРЫ -->
+      <section id="tab-connections" class="tab-panel">
+        <div class="page-header">
+          <div>
+            <h1>Подключения к источникам</h1>
+            <p class="muted">Поддержка PostgreSQL, MySQL, MS SQL Server (пароли шифруются Fernet/AES)</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Новый коннектор</h2>
+          </div>
+          <form id="connection-form" class="form-grid">
+            <div class="field">
+              <label for="conn-db-type">Тип СУБД *</label>
+              <select id="conn-db-type" required></select>
+            </div>
+            <div class="field">
+              <label for="conn-name">Название коннектора *</label>
+              <input id="conn-name" type="text" placeholder="Например: ERP_Postgres" required />
+            </div>
+            <div class="field">
+              <label for="conn-host">Хост *</label>
+              <input id="conn-host" type="text" placeholder="127.0.0.1 или облачный хост" required />
+            </div>
+            <div class="field">
+              <label for="conn-port">Порт *</label>
+              <input id="conn-port" type="number" min="1" max="65535" required />
+            </div>
+            <div class="field">
+              <label for="conn-db">Имя базы данных *</label>
+              <input id="conn-db" type="text" placeholder="sales_db" required />
+            </div>
+            <div class="field">
+              <label for="conn-user">Пользователь *</label>
+              <input id="conn-user" type="text" placeholder="sales_user" required />
+            </div>
+            <div class="field">
+              <label for="conn-password">Пароль *</label>
+              <input id="conn-password" type="password" required />
+            </div>
+            <div class="field">
+              <label for="conn-desc">Описание</label>
+              <input id="conn-desc" type="text" placeholder="Назначение источника" />
+            </div>
+            <div class="form-actions full-width">
+              <button type="button" class="btn btn-secondary" id="btn-test-conn">Проверить связь</button>
+              <button type="submit" class="btn btn-primary">Сохранить коннектор</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Существующие коннекторы</h2>
+            <button class="btn btn-secondary btn-sm" onclick="loadConnections()">Обновить</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Название</th>
+                  <th>СУБД</th>
+                  <th>Адрес</th>
+                  <th>БД</th>
+                  <th>Пользователь</th>
+                  <th>Действия</th>
+                </tr>
+              </thead>
+              <tbody id="connections-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. ПАЙПЛАЙНЫ -->
+      <section id="tab-pipelines" class="tab-panel">
+        <div class="page-header">
+          <div>
+            <h1>Мастер пайплайнов и мониторинг</h1>
+            <p class="muted">Автоматическая инспекция схем, маппинг типов и генерация YAML в Kestra</p>
+          </div>
+          <div class="header-controls">
+            <label class="toggle-label">
+              <input type="checkbox" id="auto-refresh-toggle" checked />
+              Автообновление (5 с)
+            </label>
+            <button class="btn btn-secondary" onclick="loadPipelines()">Обновить</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Создать новый пайплайн</h2>
+          </div>
+          <form id="pipeline-form" class="form-grid">
+            <div class="field">
+              <label for="pipe-conn">1. Коннектор-источник *</label>
+              <select id="pipe-conn" required></select>
+            </div>
+            <div class="field">
+              <label for="pipe-table">2. Исходная таблица *</label>
+              <select id="pipe-table" required disabled>
+                <option value="">Сначала выберите коннектор</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="pipe-target">3. Целевая таблица в etl_raw *</label>
+              <input id="pipe-target" type="text" placeholder="src_table_name" required />
+            </div>
+            <div class="field">
+              <label for="pipe-method">4. Стратегия загрузки *</label>
+              <select id="pipe-method" required></select>
+            </div>
+            <div class="field">
+              <label for="pipe-watermark">Watermark-колонка (для incremental)</label>
+              <select id="pipe-watermark">
+                <option value="">— Не выбрана —</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="pipe-cron">Расписание Cron (опционально)</label>
+              <input id="pipe-cron" type="text" placeholder="Например: 0 * * * * (пусто = вручную)" />
+            </div>
+            <div class="field">
+              <label for="pipe-batch">Размер пакета (batch_size)</label>
+              <input id="pipe-batch" type="number" value="10000" min="100" max="100000" required />
+            </div>
+
+            <div class="full-width" id="schema-preview-box" style="display: none;">
+              <div class="preview-title">Автоинспекция колонок и маппинг типов (Источник → PostgreSQL DWH)</div>
+              <div class="table-wrap compact">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Колонка</th>
+                      <th>Тип в источнике</th>
+                      <th>Тип в PostgreSQL</th>
+                      <th>Ключ / Null</th>
+                    </tr>
+                  </thead>
+                  <tbody id="schema-preview-body"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="form-actions full-width">
+              <button type="submit" class="btn btn-primary">Создать и задеплоить в Kestra</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Список пайплайнов</h2>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Источник</th>
+                  <th>Цель (DWH)</th>
+                  <th>Метод / Cron</th>
+                  <th>Watermark</th>
+                  <th>Статус</th>
+                  <th>Управление</th>
+                </tr>
+              </thead>
+              <tbody id="pipelines-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. ПРОСМОТР DWH -->
+      <section id="tab-viewer" class="tab-panel">
+        <div class="page-header">
+          <div>
+            <h1>Просмотр данных DWH</h1>
+            <p class="muted">Безопасная выборка из слоёв etl_raw и etl_mart с фильтрацией, сортировкой и пагинацией</p>
+          </div>
+          <button class="btn btn-secondary" onclick="loadDwhTables()">Обновить список таблиц</button>
+        </div>
+
+        <div class="card">
+          <div class="viewer-toolbar">
+            <div class="field">
+              <label for="viewer-table-select">Таблица DWH</label>
+              <select id="viewer-table-select"></select>
+            </div>
+            <div class="field">
+              <label for="viewer-filter-col">Фильтр: колонка</label>
+              <select id="viewer-filter-col">
+                <option value="">— Все —</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="viewer-filter-op">Оператор</label>
+              <select id="viewer-filter-op">
+                <option value="eq">=</option>
+                <option value="neq">!=</option>
+                <option value="gt">&gt;</option>
+                <option value="gte">&gt;=</option>
+                <option value="lt">&lt;</option>
+                <option value="lte">&lt;=</option>
+                <option value="like">LIKE</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="viewer-filter-val">Значение</label>
+              <input id="viewer-filter-val" type="text" placeholder="Значение фильтра" />
+            </div>
+            <div class="field">
+              <label for="viewer-page-size">Строк</label>
+              <select id="viewer-page-size">
+                <option value="10">10</option>
+                <option value="25" selected>25</option>
+                <option value="50">50</option>
+                <option value="100">100</option>
+              </select>
+            </div>
+            <div class="toolbar-btns">
+              <button class="btn btn-primary" id="btn-apply-filter">Применить</button>
+              <button class="btn btn-secondary" id="btn-reset-filter">Сброс</button>
+            </div>
+          </div>
+
+          <div class="viewer-meta" id="viewer-meta">Выберите таблицу для просмотра данных</div>
+
+          <div class="table-wrap">
+            <table id="viewer-data-table">
+              <thead id="viewer-thead"></thead>
+              <tbody id="viewer-tbody"></tbody>
+            </table>
+          </div>
+
+          <div class="pagination-bar" id="viewer-pagination">
+            <button class="btn btn-secondary btn-sm" id="btn-prev-page" disabled>← Назад</button>
+            <span id="page-indicator" class="muted">Страница 1 из 1</span>
+            <button class="btn btn-secondary btn-sm" id="btn-next-page" disabled>Вперёд →</button>
+          </div>
+        </div>
+      </section>
+      <!-- 5. ЗАГРУЗКА CSV -->
+        <section id="tab-csv" class="tab-panel">
+            <div class="page-header">
+            <div>
+                <h1>Загрузка CSV-файлов</h1>
+                <p class="muted">Автоопределение кодировки (UTF-8 / CP1251), разделителя и типов колонок для PostgreSQL DWH</p>
+            </div>
+            </div>
+
+            <div class="card">
+            <div class="card-header">
+                <h2>Параметры импорта</h2>
+            </div>
+            <form id="csv-form" class="form-grid">
+                <div class="field">
+                <label for="csv-file">CSV-файл *</label>
+                <input id="csv-file" type="file" accept=".csv,.txt" required />
+                </div>
+                <div class="field">
+                <label for="csv-target">Целевая таблица в etl_raw *</label>
+                <input id="csv-target" type="text" placeholder="csv_sales_report" required />
+                </div>
+                <div class="field">
+                <label for="csv-mode">Режим загрузки</label>
+                <select id="csv-mode">
+                    <option value="replace">Полная перезапись (replace)</option>
+                    <option value="append">Добавление строк (append)</option>
+                </select>
+                </div>
+                <div class="field">
+                <label for="csv-delimiter">Разделитель</label>
+                <select id="csv-delimiter">
+                    <option value="auto">Автоопределение</option>
+                    <option value=",">Запятая (,)</option>
+                    <option value=";">Точка с запятой (;)</option>
+                    <option value="tab">Табуляция (\t)</option>
+                </select>
+                </div>
+                <div class="field">
+                <label for="csv-encoding">Кодировка</label>
+                <select id="csv-encoding">
+                    <option value="auto">Авто (UTF-8 / CP1251)</option>
+                    <option value="utf-8-sig">UTF-8</option>
+                    <option value="cp1251">Windows-1251 (Excel)</option>
+                </select>
+                </div>
+                <div class="form-actions full-width">
+                <button type="button" class="btn btn-secondary" id="btn-csv-preview">Предпросмотр и типы</button>
+                <button type="submit" class="btn btn-primary">Загрузить в DWH (etl_raw)</button>
+                </div>
+            </form>
+            </div>
+
+            <div class="card" id="csv-preview-card" style="display: none;">
+            <div class="card-header">
+                <h2>Предпросмотр структуры и данных</h2>
+                <span id="csv-meta-info" class="muted"></span>
+            </div>
+
+            <div class="preview-title">Определённые колонки и типы PostgreSQL</div>
+            <div class="table-wrap compact" style="margin-bottom: 16px;">
+                <table>
+                <thead>
+                    <tr>
+                    <th>Заголовок в файле</th>
+                    <th>Колонка в DWH</th>
+                    <th>Тип в PostgreSQL</th>
+                    <th>Nullable</th>
+                    </tr>
+                </thead>
+                <tbody id="csv-schema-body"></tbody>
+                </table>
+            </div>
+
+            <div class="preview-title">Первые 5 строк файла</div>
+            <div class="table-wrap">
+                <table>
+                <thead id="csv-sample-thead"></thead>
+                <tbody id="csv-sample-tbody"></tbody>
+                </table>
+            </div>
+            </div>
+        </section>
+      
+        <!-- 6. ВИТРИНЫ (ELT) -->
+        <section id="tab-marts" class="tab-panel">
+            <div class="page-header">
+            <div>
+                <h1>Слой трансформаций и витрин (etl_mart)</h1>
+                <p class="muted">Аналитические витрины поверх сырых данных etl_raw с атомарной пересборкой и валидацией SQL</p>
+            </div>
+            <button class="btn btn-primary" id="btn-build-all-marts">▶ Пересчитать все витрины</button>
+            </div>
+
+            <div class="card">
+            <div class="card-header">
+                <h2 id="mart-form-title">Конструктор SQL-витрины</h2>
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-mart-cancel-edit" style="display: none;">Отменить редактирование</button>
+            </div>
+
+            <div class="preset-bar" id="mart-presets-bar">
+                <span class="muted">Готовые шаблоны по текущим таблицам etl_raw:</span>
+            </div>
+
+            <form id="mart-form" class="form-grid">
+                <input type="hidden" id="mart-edit-id" value="" />
+                <div class="field">
+                <label for="mart-name">Название витрины *</label>
+                <input id="mart-name" type="text" placeholder="Сводка по каталогу товаров" required />
+                </div>
+                <div class="field">
+                <label for="mart-target">Целевая таблица в etl_mart *</label>
+                <input id="mart-target" type="text" placeholder="mart_products_summary" required />
+                </div>
+                <div class="field">
+                <label for="mart-materialization">Материализация</label>
+                <select id="mart-materialization">
+                    <option value="table">Таблица (TABLE — атомарная пересборка)</option>
+                    <option value="view">Представление (VIEW — динамический запрос)</option>
+                </select>
+                </div>
+                <div class="field">
+                <label for="mart-desc">Описание</label>
+                <input id="mart-desc" type="text" placeholder="Краткое назначение витрины" />
+                </div>
+                <div class="field full-width">
+                <label for="mart-sql">SQL-запрос трансформации (только SELECT / WITH) *</label>
+                <textarea id="mart-sql" class="sql-editor" placeholder="SELECT ... FROM etl_raw...." required></textarea>
+                </div>
+                <div class="form-actions full-width">
+                <button type="button" class="btn btn-secondary" id="btn-mart-preview">Предпросмотр SQL (10 строк)</button>
+                <button type="submit" class="btn btn-primary" id="btn-mart-submit">Сохранить и собрать в etl_mart</button>
+                </div>
+            </form>
+
+            <div id="mart-preview-box" style="display: none; margin-top: 16px;">
+                <div class="preview-title" id="mart-preview-meta">Предпросмотр результата</div>
+                <div class="table-wrap compact">
+                <table>
+                    <thead id="mart-preview-thead"></thead>
+                    <tbody id="mart-preview-tbody"></tbody>
+                </table>
+                </div>
+            </div>
+            </div>
+
+            <div class="card">
+            <div class="card-header">
+                <h2>Реестр витрин слоя etl_mart</h2>
+            </div>
+            <div class="table-wrap">
+                <table>
+                <thead>
+                    <tr>
+                    <th>ID</th>
+                    <th>Витрина и таблица</th>
+                    <th>Тип</th>
+                    <th>Статус</th>
+                    <th>Строк / Время</th>
+                    <th>Последняя сборка</th>
+                    <th>Действия</th>
+                    </tr>
+                </thead>
+                <tbody id="marts-body">
+                    <tr><td colspan="7" class="muted">Витрины ещё не созданы</td></tr>
+                </tbody>
+                </table>
+            </div>
+            </div>
+        </section>
+     
+    </main>
+  </div>
+
+  <!-- МОДАЛЬНОЕ ОКНО ЛОГОВ -->
+  <div id="logs-modal" class="modal-backdrop" style="display: none;">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="logs-modal-title">История запусков</h2>
+        <button class="btn btn-secondary btn-sm" onclick="closeLogsModal()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Run ID</th>
+                <th>Старт</th>
+                <th>Завершение</th>
+                <th>Статус</th>
+                <th>Строк</th>
+                <th>Kestra Execution / Ошибка</th>
+              </tr>
+            </thead>
+            <tbody id="logs-modal-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

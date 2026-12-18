@@ -1,0 +1,115 @@
+services:
+  # 1. Главное корпоративное хранилище (DWH + etl_meta)
+  dwh-postgres:
+    image: postgres:16-alpine
+    container_name: etl_dwh_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: dwh
+      POSTGRES_USER: dwh_admin
+      POSTGRES_PASSWORD: dwh_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - dwh_data:/var/lib/postgresql/data
+      - ./infra/sql/init_db.sql:/docker-entrypoint-initdb.d/01_init_db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dwh_admin -d dwh"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # 2. Служебная БД для самого Kestra
+  kestra-db:
+    image: postgres:16-alpine
+    container_name: etl_kestra_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kestra
+      POSTGRES_USER: kestra
+      POSTGRES_PASSWORD: kestra_password
+    volumes:
+      - kestra_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kestra -d kestra"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # 3. ETL-оркестратор Kestra
+  kestra:
+    image: kestra/kestra:latest
+    container_name: etl_kestra
+    restart: unless-stopped
+    user: "root"
+    command: server standalone
+    depends_on:
+      kestra-db:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    volumes:
+      - kestra_storage:/app/storage
+    environment:
+      KESTRA_CONFIGURATION: |
+        datasources:
+          postgres:
+            url: jdbc:postgresql://kestra-db:5432/kestra
+            driverClassName: org.postgresql.Driver
+            username: kestra
+            password: kestra_password
+        kestra:
+          server:
+            basicAuth:
+              username: admin@etl.local
+              password: Admin1234!
+          repository:
+            type: postgres
+          storage:
+            type: local
+            local:
+              basePath: "/app/storage"
+          queue:
+            type: postgres
+          tasks:
+            tmpDir:
+              path: /tmp/kestra-wd/tmp
+          url: http://localhost:8080/
+
+  # 4. Локальный источник №1: PostgreSQL (например, БД отдела продаж)
+  source-postgres:
+    image: postgres:16-alpine
+    container_name: etl_source_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sales_db
+      POSTGRES_USER: sales_user
+      POSTGRES_PASSWORD: sales_password
+    ports:
+      - "5433:5432"
+    volumes:
+      - source_pg_data:/var/lib/postgresql/data
+      - ./infra/sql/seed_source_pg.sql:/docker-entrypoint-initdb.d/01_seed.sql:ro
+
+  # 5. Локальный источник №2: MySQL (например, БД склада — другая СУБД)
+  source-mysql:
+    image: mysql:8.0
+    container_name: etl_source_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root_password
+      MYSQL_DATABASE: warehouse_db
+      MYSQL_USER: warehouse_user
+      MYSQL_PASSWORD: warehouse_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - source_mysql_data:/var/lib/mysql
+      - ./infra/sql/seed_source_mysql.sql:/docker-entrypoint-initdb.d/01_seed.sql:ro
+
+volumes:
+  dwh_data:
+  kestra_db_data:
+  kestra_storage:
+  source_pg_data:
+  source_mysql_data:
